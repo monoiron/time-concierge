@@ -577,6 +577,38 @@
       color: #fff;
     }
 
+    /* Попередження про переїзд */
+    .move-banner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 90;
+      background: #f5c542; color: #1a1d2e; text-align: center;
+      padding: 10px 16px; font-size: 0.88rem; line-height: 1.35;
+    }
+    .move-banner a { color: #1a1d2e; font-weight: 700; text-decoration: underline; }
+    body.has-move-banner { padding-top: 64px; }
+    .move-overlay {
+      position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.6);
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .move-overlay.open { display: flex; }
+    .move-dialog {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 16px; padding: 26px 24px; width: 100%; max-width: 440px; text-align: left;
+    }
+    .move-dialog h2 { font-size: 1.2rem; margin-bottom: 10px; }
+    .move-dialog p { font-size: 0.92rem; line-height: 1.5; color: var(--text-muted); margin-bottom: 12px; }
+    .move-dialog .move-url { word-break: break-all; font-weight: 600; color: var(--accent); }
+    .move-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+    .move-go {
+      display: block; text-align: center; text-decoration: none; background: var(--accent); color: #fff;
+      border-radius: var(--radius-sm); padding: 12px; font-size: 0.95rem; font-weight: 600;
+    }
+    .move-go:hover { background: var(--accent-hover); }
+    .move-skip {
+      background: transparent; color: var(--text-muted); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 11px; font-size: 0.9rem; cursor: pointer;
+    }
+    .move-skip:hover { color: var(--text); border-color: var(--text-muted); }
+
     @media (max-width: 420px) {
       .card, .result-card { padding: 20px 16px; }
       .presets-grid.cols-5 { grid-template-columns: repeat(3, 1fr); }
@@ -1133,6 +1165,83 @@ hintBtn.addEventListener('click', (e) => {
   hintBtn.classList.toggle('open');
 });
 document.addEventListener('click', () => hintBtn.classList.remove('open'));
+</script>
+
+<script>
+// ─── Попередження про переїзд на внутрішній сервіс ─────────
+// Налаштування: адреса нового сервісу, дата вимкнення (необов'язково), вмикач.
+(function () {
+  const MOVE_ENABLED = true;
+  const MOVE_NEW_URL = 'https://time-concierge.lumi-artifactory.app/';
+  const MOVE_SHUTDOWN_DATE = '07.12.2026'; // дата, з якої доступ тут припиняється; порожньо: без дати
+  const SKIP_KEY = 'tc_move_skipped'; // пам'ятаємо пропуск лише на час сеансу вкладки
+
+  if (!MOVE_ENABLED) return;
+
+  function skipped() { try { return sessionStorage.getItem(SKIP_KEY) === '1'; } catch (e) { return false; } }
+  function rememberSkip() { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) { /* без сховища */ } }
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  function link(cls, text) {
+    const a = el('a', cls, text);
+    a.href = MOVE_NEW_URL;
+    a.rel = 'noopener';
+    return a;
+  }
+
+  // Тонкий баннер: лишається після пропуску, щоб нагадування було завжди перед очима.
+  function showBanner() {
+    if (document.querySelector('.move-banner')) return;
+    const bar = el('div', 'move-banner');
+    bar.append('⚠️ ' + (MOVE_SHUTDOWN_DATE ? 'З ' + MOVE_SHUTDOWN_DATE + ' доступ на цьому сайті буде припинено.' : 'Сервіс скоро переїде на внутрішній ресурс.') + ' Нова адреса: ');
+    bar.append(link('', MOVE_NEW_URL));
+    document.body.prepend(bar);
+    document.body.classList.add('has-move-banner');
+  }
+
+  const overlay = el('div', 'move-overlay');
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'moveTitle');
+
+  const dialog = el('div', 'move-dialog');
+  const title = el('h2', '', 'Time Concierge переїжджає');
+  title.id = 'moveTitle';
+  const p1 = el('p', '', 'Незабаром цей сайт буде вимкнено. Новий сервіс працює на внутрішньому ресурсі. Для входу використовуйте свій LDAP: одноразовий код прийде вам у Slack.');
+  const p2 = el('p', '', MOVE_SHUTDOWN_DATE ? 'З ' + MOVE_SHUTDOWN_DATE + ' доступ на цьому сайті буде припинено.' : '');
+  p2.style.fontWeight = '700';
+  p2.style.color = 'var(--text)';
+  const p3 = el('p', 'move-url', MOVE_NEW_URL);
+  const p4 = el('p', '', 'Будь ласка, збережіть адресу нового сервісу в закладки 🐱 (Ctrl+D), щоб вона завжди була під рукою.');
+  const actions = el('div', 'move-actions');
+  const go = link('move-go', 'Перейти на новий сервіс');
+  const skip = el('button', 'move-skip', 'Продовжити тут');
+  skip.type = 'button';
+  actions.append(go, skip);
+  dialog.append(title, p1);
+  if (MOVE_SHUTDOWN_DATE) dialog.append(p2);
+  dialog.append(p3, p4, actions);
+  overlay.append(dialog);
+
+  function closeSkip() {
+    rememberSkip();
+    overlay.classList.remove('open');
+    showBanner();
+  }
+  skip.addEventListener('click', closeSkip);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && overlay.classList.contains('open')) closeSkip();
+  });
+
+  document.body.append(overlay);
+  if (skipped()) showBanner();
+  else { overlay.classList.add('open'); go.focus(); }
+})();
 </script>
 </body>
 </html>
